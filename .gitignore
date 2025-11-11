@@ -1,0 +1,40 @@
+# ChromaDB vector store files
+vector_store/
+chroma.sqlite
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# PDF files and data
+pdf_files/
+*.pdf
+*.pptx
+*.docx
+
+# Virtual environment
+venv*/
+venv311/
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
