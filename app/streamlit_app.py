@@ -1,15 +1,15 @@
 import streamlit as st
-import requests
-import json
-from datetime import datetime
+import os
+from dotenv import load_dotenv
+from RagFullPipeline import rag_advanced, initialize_llm, RagRetriever, EmbeddingManager, VectorStore
 
+load_dotenv()
 
 st.set_page_config(
     page_title="Law Study Buddy",
     page_icon="⚖️",
     layout="wide"
 )
-
 
 st.markdown("""
 <style>
@@ -39,19 +39,25 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-
 st.markdown('<h1 class="main-header">⚖️ Law Study Buddy</h1>', unsafe_allow_html=True)
 st.markdown("### AI-Powered Legal Research Assistant")
 
 
+@st.cache_resource
+def load_rag_components():
+    try:
+        llm = initialize_llm()
+        embedding_manager = EmbeddingManager()
+        vectorstore = VectorStore()
+        retriever = RagRetriever(vectorstore, embedding_manager)
+        return retriever, llm
+    except Exception as e:
+        st.error(f"Failed to initialize RAG system: {e}")
+        return None, None
+
+
 with st.sidebar:
     st.header("⚙️ Settings")
-
-    api_url = st.text_input(
-        "API URL",
-        value="http://localhost:8000",
-        help="URL where your FastAPI is running"
-    )
 
     top_k = st.slider(
         "Number of sources",
@@ -76,32 +82,29 @@ with st.sidebar:
         help="Display the full text of retrieved documents"
     )
 
+    st.header("📊 System Status")
+    retriever, llm = load_rag_components()
 
-    if st.button("🔄 Check System Status"):
+    if retriever and llm:
+        st.success("✅ RAG System: Ready")
         try:
-            response = requests.get(f"{api_url}/health")
-            if response.status_code == 200:
-                health_data = response.json()
-                st.success(f"✅ System Status: {health_data['status']}")
-                st.info(f"📊 Documents in database: {health_data.get('vector_store_count', 0)}")
-            else:
-                st.error("❌ Cannot connect to API")
-        except Exception as e:
-            st.error(f"❌ Connection error: {e}")
-
+            doc_count = retriever.vector_store.collection.count()
+            st.info(f"📚 Documents: {doc_count}")
+        except:
+            st.info("📚 Documents: Loading...")
+    else:
+        st.error("❌ RAG System: Not Ready")
 
 col1, col2 = st.columns([2, 1])
 
 with col1:
     st.subheader("🔍 Ask a Legal Question")
 
-
     query = st.text_area(
         "Enter your legal question:",
         placeholder="E.g., What are the elements required to prove negligence in tort law?",
         height=100
     )
-
 
     with st.expander("Advanced Options"):
         custom_prompt = st.text_area(
@@ -110,70 +113,53 @@ with col1:
             height=80
         )
 
-
     if st.button("🚀 Get Legal Answer", type="primary", use_container_width=True):
         if not query.strip():
             st.error("Please enter a legal question")
+        elif not retriever or not llm:
+            st.error("RAG system not initialized. Please check system status.")
         else:
             try:
                 with st.spinner("🔍 Researching legal sources..."):
-
-                    request_data = {
-                        "query": query,
-                        "top_k": top_k,
-                        "min_score": min_score,
-                        "return_context": return_context
-                    }
-
-
+                    final_query = query
                     if custom_prompt:
-                        request_data["query"] = f"{query}\n\nAdditional instructions: {custom_prompt}"
+                        final_query = f"{query}\n\nAdditional instructions: {custom_prompt}"
 
-
-                    response = requests.post(
-                        f"{api_url}/ask",
-                        json=request_data,
-                        timeout=60
+                    result = rag_advanced(
+                        query=final_query,
+                        retriever=retriever,
+                        llm=llm,
+                        top_k=top_k,
+                        min_score=min_score,
+                        return_context=return_context
                     )
 
-                    if response.status_code == 200:
-                        result = response.json()
+                    st.markdown("### 📝 Legal Analysis")
+                    st.markdown('<div class="response-box">', unsafe_allow_html=True)
+                    st.write(result["answer"])
+                    st.markdown('</div>', unsafe_allow_html=True)
 
+                    confidence = result.get("confidence", 0)
+                    st.metric("Confidence Score", f"{confidence:.2%}")
 
-                        st.markdown("### 📝 Legal Analysis")
-                        st.markdown('<div class="response-box">', unsafe_allow_html=True)
-                        st.write(result["answer"])
-                        st.markdown('</div>', unsafe_allow_html=True)
+                    st.subheader("📚 Legal Sources")
+                    sources = result.get("sources", [])
 
-
-                        confidence = result.get("confidence", 0)
-                        st.metric("Confidence Score", f"{confidence:.2%}")
-
-
-                        st.subheader("📚 Legal Sources")
-                        sources = result.get("sources", [])
-
-                        if sources:
-                            for i, source in enumerate(sources, 1):
-                                with st.expander(f"Source {i}: {source['source']} (Score: {source['score']:.2f})"):
-                                    st.write(f"**Preview:** {source['preview']}")
-                                    st.write(f"**Page:** {source.get('page', 'N/A')}")
-                                    st.write(f"**Relevance Score:** {source['score']:.3f}")
-                        else:
-                            st.info("No specific sources retrieved for this query")
-
-
-                        if return_context and result.get("context"):
-                            st.subheader("📖 Full Context")
-                            st.text_area("Retrieved Context", result["context"], height=200)
-
+                    if sources:
+                        for i, source in enumerate(sources, 1):
+                            with st.expander(f"Source {i}: {source['source']} (Score: {source['score']:.2f})"):
+                                st.write(f"**Preview:** {source['preview']}")
+                                st.write(f"**Page:** {source.get('page', 'N/A')}")
+                                st.write(f"**Relevance Score:** {source['score']:.3f}")
                     else:
-                        st.error(f"API Error: {response.status_code} - {response.text}")
+                        st.info("No specific sources retrieved for this query")
 
-            except requests.exceptions.RequestException as e:
-                st.error(f"Network error: {e}")
+                    if return_context and result.get("context"):
+                        st.subheader("📖 Full Context")
+                        st.text_area("Retrieved Context", result["context"], height=200)
+
             except Exception as e:
-                st.error(f"Unexpected error: {e}")
+                st.error(f"Error processing query: {str(e)}")
 
 with col2:
     st.subheader("💡 Example Questions")
@@ -195,26 +181,9 @@ with col2:
     st.markdown("---")
     st.subheader("⚡ Quick Actions")
 
-    if st.button("📊 Initialize Documents", use_container_width=True):
-        try:
-            with st.spinner("Initializing document database..."):
-                response = requests.post(f"{api_url}/documents/initialize")
-                if response.status_code == 200:
-                    st.success("Documents initialized successfully!")
-                else:
-                    st.error("Failed to initialize documents")
-        except Exception as e:
-            st.error(f"Error: {e}")
-
-    if st.button("📈 System Info", use_container_width=True):
-        try:
-            response = requests.get(f"{api_url}/system/info")
-            if response.status_code == 200:
-                info = response.json()
-                st.json(info)
-        except Exception as e:
-            st.error(f"Error: {e}")
-
+    if st.button("🔄 Reload RAG System", use_container_width=True):
+        load_rag_components.clear()
+        st.rerun()
 
 st.markdown("---")
 st.markdown(

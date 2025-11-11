@@ -16,7 +16,6 @@ pdf_files/
 # Virtual environment
 venv*/
 venv311/
-.env
 
 # Python
 __pycache__/
@@ -24,7 +23,6 @@ __pycache__/
 *.pyo
 *.pyd
 .Python
-env/
 
 # IDE
 .vscode/
