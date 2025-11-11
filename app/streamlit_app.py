@@ -1,9 +1,13 @@
 import streamlit as st
 import os
-from dotenv import load_dotenv
-from RagFullPipeline import rag_advanced, initialize_llm, RagRetriever, EmbeddingManager, VectorStore
 
-load_dotenv()
+if hasattr(st, 'secrets') and 'GROQ_API_KEY' in st.secrets:
+    os.environ['GROQ_API_KEY'] = st.secrets['GROQ_API_KEY']
+else:
+    from dotenv import load_dotenv
+    load_dotenv()
+
+from RagFullPipeline import rag_advanced, initialize_llm, RagRetriever, EmbeddingManager, VectorStore
 
 st.set_page_config(
     page_title="Law Study Buddy",
@@ -42,7 +46,6 @@ st.markdown("""
 st.markdown('<h1 class="main-header">⚖️ Law Study Buddy</h1>', unsafe_allow_html=True)
 st.markdown("### AI-Powered Legal Research Assistant")
 
-
 @st.cache_resource
 def load_rag_components():
     try:
@@ -54,7 +57,6 @@ def load_rag_components():
     except Exception as e:
         st.error(f"Failed to initialize RAG system: {e}")
         return None, None
-
 
 with st.sidebar:
     st.header("⚙️ Settings")
